@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="読書帳">
+<meta name="theme-color" content="#2f5d50">
+<title>読書帳</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--bg:#f6f4ee;--card:#fff;--text:#22261f;--sub:#6b7066;--line:#dedbd0;--accent:#2f5d50;--on:#fff;--warn:#a2431f;--star:#c58a12}
+@media (prefers-color-scheme:dark){:root{--bg:#141714;--card:#1f241f;--text:#e8e9e3;--sub:#a0a69a;--line:#353b34;--accent:#7fc2ac;--on:#10201a;--warn:#f09a76;--star:#e8b64a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
+main{max-width:560px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom))}
+h1{font-size:22px;margin:0 0 12px}h2{font-size:17px;margin:24px 0 8px}
+section[hidden],[hidden]{display:none!important}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--sub);margin:10px 0 4px}
+input,textarea,select{width:100%;font:inherit;font-size:16px;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+textarea{min-height:110px;resize:vertical}
+button,.btn{font:inherit;border:1px solid var(--accent);background:var(--accent);color:var(--on);border-radius:10px;padding:10px 16px;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+button.ghost,.btn.ghost{background:transparent;color:var(--accent)}
+button.danger{background:transparent;border-color:var(--warn);color:var(--warn)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--star);outline-offset:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.row>.grow{flex:1;min-width:0;width:auto}
+.sub{color:var(--sub);font-size:13px}
+.book{display:flex;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);color:var(--text);margin-bottom:10px;padding:10px}
+.cover{width:56px;height:80px;flex:none;border-radius:4px;background:var(--line);object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:22px}
+.info{min-width:0;overflow-wrap:anywhere}
+.stars{color:var(--star);letter-spacing:2px}
+.rate button{background:none;border:0;color:var(--star);font-size:32px;padding:0 4px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;text-align:center}
+.stats b{display:block;font-size:22px}
+.banner{border-color:var(--warn);color:var(--warn)}
+#clock{font-size:72px;text-align:center;font-variant-numeric:tabular-nums;margin:8px 0}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--accent)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:0;border-radius:0;color:var(--sub);padding:14px 0}
+nav button[aria-current="page"]{color:var(--accent);font-weight:700;box-shadow:inset 0 3px 0 var(--accent)}
+</style>
+</head>
+<body>
+<main>
+
+<section id="v-list">
+  <h1>本棚</h1>
+  <div id="idle" class="card banner" hidden></div>
+  <div class="stats">
+    <div><b id="sTotal">0</b><span class="sub">読了</span></div>
+    <div><b id="sMonth">0</b><span class="sub">今月の読了</span></div>
+    <div><b id="sMin">0</b><span class="sub">今週の読書(分)</span></div>
+  </div>
+  <div class="row" style="margin:0 0 12px">
+    <input id="filter" class="grow" type="search" placeholder="記録した本を絞り込む" aria-label="記録した本を絞り込む">
+    <button id="addBtn">本を追加</button>
+  </div>
+  <div id="books"></div>
+</section>
+
+<section id="v-edit" hidden>
+  <h1 id="editTitle">本を追加</h1>
+  <div class="card" id="searchCard">
+    <form id="searchForm" class="row" style="margin:0">
+      <input id="q" class="grow" type="search" placeholder="タイトル・著者・ISBN" aria-label="本を検索">
+      <button>検索</button>
+    </form>
+    <div id="searchMsg" class="sub" role="status"></div>
+    <div id="results"></div>
+  </div>
+  <form id="bookForm" class="card">
+    <div class="row" style="margin:0">
+      <div id="preview"></div>
+      <div class="grow">
+        <label for="photo" style="margin-top:0">表紙を写真から設定</label>
+        <input id="photo" type="file" accept="image/*">
+      </div>
+    </div>
+    <label for="title">タイトル(必須)</label><input id="title" required>
+    <label for="author">著者</label><input id="author">
+    <label for="date">読了日(読書中は空欄)</label>
+    <input id="date" type="date">
+    <div class="row" style="margin-top:6px"><button type="button" class="ghost" id="today">今日にする</button><button type="button" class="ghost" id="noDate">空欄にする</button></div>
+    <label>評価</label><div class="rate" id="rate"></div>
+    <label for="memo">感想</label><textarea id="memo"></textarea>
+    <div class="row">
+      <button>保存</button>
+      <button type="button" class="ghost" id="cancel">戻る</button>
+      <button type="button" class="danger" id="del" hidden>削除</button>
+    </div>
+  </form>
+</section>
+
+<section id="v-timer" hidden>
+  <h1>読書タイマー</h1>
+  <div class="card">
+    <div id="clock">30:00</div>
+    <div class="bar"><i id="prog"></i></div>
+    <div id="setup">
+      <label for="mins">読む時間(分)</label>
+      <input id="mins" type="number" min="1" max="600" inputmode="numeric">
+      <div class="row" id="presets"></div>
+    </div>
+    <label for="timerBook">読む本(任意)</label><select id="timerBook"></select>
+    <div class="row">
+      <button id="start" class="grow">開始</button>
+      <button id="stop" class="ghost" hidden>ここで終了して記録</button>
+      <button id="reset" class="danger" hidden>記録せず中止</button>
+    </div>
+    <p id="timerMsg" role="status"></p>
+    <p class="sub">画面を閉じていると終了音は鳴りません。残り時間は開き直すと正しく表示されます。</p>
+  </div>
+  <h2>最近の読書時間</h2>
+  <div id="logs"></div>
+</section>
+
+<section id="v-set" hidden>
+  <h1>通知と設定</h1>
+  <h2>毎日の読書リマインダー</h2>
+  <div class="card">
+    <label for="rtime" style="margin-top:0">通知する時刻</label><input id="rtime" type="time">
+    <div class="row">
+      <button id="ics">iPhoneのカレンダーに追加</button>
+      <a id="gcal" class="btn ghost" target="_blank" rel="noopener">Googleカレンダーに追加</a>
+    </div>
+    <p class="sub">毎日くり返す予定を作ります。時刻を変えるときは、カレンダー側の古い予定を削除してから追加し直してください。Googleカレンダーは追加画面で通知が「予定の開始時」になっているか確認してください。</p>
+  </div>
+  <h2>しばらく読んでいないとき</h2>
+  <div class="card">
+    <label for="idleDays" style="margin-top:0">何日読まなかったら知らせるか</label>
+    <input id="idleDays" type="number" min="1" max="60" inputmode="numeric">
+    <p class="sub">アプリを開いたときに本棚の上に表示します。タイマーの記録か読了日をもとに数えます。</p>
+  </div>
+  <h2>本の検索</h2>
+  <div class="card">
+    <label for="key" style="margin-top:0">Google Books APIキー</label>
+    <input id="key" type="password" autocomplete="off" placeholder="この端末にだけ保存します">
+    <p class="sub">本の検索にはキーが必要です(キーなしでは利用上限で失敗します)。Google Cloudで Books API を有効にして作成できます。</p>
+  </div>
+  <h2>バックアップ</h2>
+  <div class="card">
+    <div class="row" style="margin:0"><button id="export">書き出す</button></div>
+    <label for="import">ファイルから読み込む(同じ記録は上書き、その他は追加)</label>
+    <input id="import" type="file" accept=".json,application/json">
+    <p id="dataMsg" role="status"></p>
+    <p class="sub">記録はこの端末の中だけに保存されます。ときどき書き出してください。APIキーは含まれません。</p>
+  </div>
+</section>
+</main>
+
+<nav>
+  <button data-v="list" aria-current="page">本棚</button>
+  <button data-v="timer">タイマー</button>
+  <button data-v="set">通知と設定</button>
+</nav>
+
+<script>
+const $ = id => document.getElementById(id);
+const KEY = 'dokusho-v1';
+const defaults = () => ({books:[], logs:[], settings:{minutes:30, rtime:'21:00', idleDays:3, key:''}, timer:null, since:Date.now()});
+let state = defaults();
+try {
+  const s = JSON.parse(localStorage.getItem(KEY));
+  if (s) state = {...state, ...s, settings:{...state.settings, ...s.settings}};
+} catch (e) {}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+  catch (e) { alert('保存できませんでした。端末の空き容量を確認し、バックアップを書き出してください。'); return false; }
+}
+save();
+
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const safeCover = u => typeof u === 'string' && /^(https:\/\/|data:image\/)/.test(u) ? u : '';
+function coverNode(url) {
+  if (!safeCover(url)) return el('div','cover','📖');
+  const img = el('img','cover'); img.src = url; img.alt = '';
+  img.onerror = () => img.replaceWith(el('div','cover','📖'));
+  return img;
+}
+
+/* 画面切り替え */
+function show(v) {
+  ['list','edit','timer','set'].forEach(n => $('v-'+n).hidden = n !== v);
+  document.querySelectorAll('nav button').forEach(b => {
+    if (b.dataset.v === (v === 'edit' ? 'list' : v)) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
+  });
+  if (v === 'list') renderList();
+  if (v === 'timer') renderTimer();
+  scrollTo(0,0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
+
+/* 本棚 */
+function daysIdle() {
+  const times = [...state.logs.map(l => l.at), ...state.books.filter(b => b.date).map(b => new Date(b.date+'T00:00').getTime())];
+  const last = times.length ? Math.max(...times) : state.since;
+  const day = t => new Date(t).setHours(0,0,0,0);
+  return Math.round((day(Date.now()) - day(last)) / 86400000);
+}
+function renderList() {
+  const now = new Date(), month = ymd(now).slice(0,7);
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay()+6)%7).getTime();
+  $('sTotal').textContent = state.books.filter(b => b.date).length;
+  $('sMonth').textContent = state.books.filter(b => b.date.startsWith(month)).length;
+  $('sMin').textContent = state.logs.filter(l => l.at >= monday).reduce((a,l) => a + l.minutes, 0);
+  const d = daysIdle();
+  $('idle').hidden = d < state.settings.idleDays;
+  $('idle').textContent = `${d}日間、読書の記録がありません。今日は少しだけ読んでみませんか。`;
+  const q = $('filter').value.trim().toLowerCase();
+  const list = state.books.filter(b => (b.title+' '+b.author+' '+b.memo).toLowerCase().includes(q))
+    .sort((a,b) => (a.date?1:0) - (b.date?1:0) || b.date.localeCompare(a.date) || b.created - a.created);
+  $('books').replaceChildren(...list.map(b => {
+    const btn = el('button','book'), info = el('div','info');
+    info.append(el('div','',b.title), el('div','sub',b.author), el('div','sub', b.date ? '読了 ' + b.date.replaceAll('-','/') : '読書中'));
+    if (b.rating) info.append(el('div','stars','★'.repeat(b.rating) + '☆'.repeat(5-b.rating)));
+    btn.append(coverNode(b.cover), info); btn.onclick = () => openEdit(b);
+    return btn;
+  }));
+  if (!list.length) $('books').append(el('p','sub', q ? '一致する本がありません。' : 'まだ記録がありません。「本を追加」から始めてください。'));
+}
+$('filter').oninput = renderList;
+
+/* 追加・編集 */
+let editing = null, cover = '', rating = 0, delArmed = false;
+function setCover(u) { cover = safeCover(u); $('preview').replaceChildren(coverNode(cover)); }
+function setRating(n) {
+  rating = n;
+  $('rate').replaceChildren(...[1,2,3,4,5].map(i => {
+    const b = el('button','', i <= rating ? '★' : '☆'); b.type = 'button';
+    b.setAttribute('aria-label', `星${i}`); b.setAttribute('aria-pressed', i === rating);
+    b.onclick = () => setRating(i === rating ? 0 : i); return b;
+  }));
+}
+function openEdit(b) {
+  editing = b || null; delArmed = false;
+  $('bookForm').reset(); $('q').value = ''; $('results').replaceChildren(); $('searchMsg').textContent = '';
+  $('editTitle').textContent = b ? '記録を編集' : '本を追加';
+  $('searchCard').hidden = !!b;
+  $('title').value = b?.title || ''; $('author').value = b?.author || ''; $('date').value = b?.date || ''; $('memo').value = b?.memo || '';
+  setCover(b?.cover); setRating(b?.rating || 0);
+  $('del').hidden = !b; $('del').textContent = '削除';
+  show('edit');
+}
+$('addBtn').onclick = () => openEdit();
+$('cancel').onclick = () => show('list');
+$('today').onclick = () => $('date').value = ymd(new Date());
+$('noDate').onclick = () => $('date').value = '';
+$('bookForm').onsubmit = e => {
+  e.preventDefault();
+  const title = $('title').value.trim(); if (!title) { $('title').focus(); return; }
+  const data = {title, author:$('author').value.trim(), date:$('date').value, memo:$('memo').value, rating, cover};
+  const before = state.books;
+  state.books = editing ? before.map(b => b.id === editing.id ? {...b, ...data} : b) : [...before, {id:uid(), created:Date.now(), ...data}];
+  if (save()) show('list'); else state.books = before;
+};
+$('del').onclick = () => {
+  if (!delArmed) { delArmed = true; $('del').textContent = 'もう一度押すと削除'; return; }
+  state.books = state.books.filter(b => b.id !== editing.id); save(); show('list');
+};
+$('photo').onchange = () => {
+  const f = $('photo').files[0]; if (!f) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const s = Math.min(1, 320 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width*s); c.height = Math.round(img.height*s);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    setCover(c.toDataURL('image/jpeg', .8)); URL.revokeObjectURL(url);
+  };
+  img.onerror = () => { $('searchMsg').textContent = 'この画像は読み込めませんでした。'; URL.revokeObjectURL(url); };
+  img.src = url;
+};
+
+/* 本の検索 */
+let searchNo = 0;
+$('searchForm').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('q').value.trim(); if (!q) return;
+  const no = ++searchNo, digits = q.replace(/[-\s]/g,'');
+  const isIsbn = /^(97[89]\d{10}|\d{9}[\dXx])$/.test(digits);
+  const params = new URLSearchParams({q: isIsbn ? 'isbn:'+digits : q, maxResults:'10', printType:'books', country:'JP'});
+  if (state.settings.key) params.set('key', state.settings.key);
+  $('searchMsg').textContent = '検索しています…'; $('results').replaceChildren();
+  try {
+    const res = await fetch('https://www.googleapis.com/books/v1/volumes?' + params);
+    if (!res.ok) throw new Error(res.status);
+    const json = await res.json();
+    if (no !== searchNo) return;
+    const items = json.items || [];
+    $('searchMsg').textContent = items.length ? '本を選ぶと下の欄に入力されます。' : '見つかりませんでした。下の欄に直接入力できます。';
+    $('results').replaceChildren(...items.map(it => {
+      const v = it.volumeInfo || {}, links = v.imageLinks || {};
+      const img = (links.thumbnail || links.smallThumbnail || '').replace(/^http:/,'https:');
+      const name = [v.title, v.subtitle].filter(Boolean).join(' '), who = (v.authors || []).join('、');
+      const b = el('button','book'), info = el('div','info'); b.type = 'button';
+      info.append(el('div','',name), el('div','sub',who), el('div','sub',v.publishedDate || ''));
+      b.append(coverNode(img), info);
+      b.onclick = () => { $('title').value = name; $('author').value = who; setCover(img); $('results').replaceChildren(); $('searchMsg').textContent = '入力しました。内容を確認して保存してください。'; };
+      return b;
+    }));
+  } catch (err) {
+    if (no !== searchNo) return;
+    const code = Number(err.message);
+    $('searchMsg').textContent = code === 429 || code === 403 ? '検索の利用上限かキーの問題で失敗しました。「通知と設定」でAPIキーを設定・確認してください。直接入力もできます。'
+      : code ? `検索に失敗しました(${code})。APIキーを確認するか、直接入力してください。` : '通信できませんでした。接続を確認するか、直接入力してください。';
+  }
+};
+
+/* タイマー */
+let audio = null, lock = null, tick = null;
+const remaining = () => { const t = state.timer; return t.endAt ? Math.max(0, t.endAt - Date.now()) : t.left; };
+const fmt = ms => { const s = Math.ceil(ms/1000); return `${pad(Math.floor(s/60))}:${pad(s%60)}`; };
+async function keepAwake(on) {
+  try {
+    if (on && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); }
+    if (!on && lock) { await lock.release(); lock = null; }
+  } catch (e) {}
+}
+function beep() {
+  if (!audio) return;
+  [0,.4,.8].forEach(d => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + d;
+    o.frequency.value = 880; g.gain.setValueAtTime(.3,t); g.gain.exponentialRampToValueAtTime(.001,t+.3);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t+.3);
+  });
+}
+function renderTimer() {
+  const t = state.timer, running = !!t?.endAt;
+  const mins = state.settings.minutes;
+  $('clock').textContent = fmt(t ? remaining() : mins*60000);
+  $('prog').style.width = t ? (100 * (1 - remaining()/t.total)) + '%' : '0';
+  $('setup').hidden = !!t; $('stop').hidden = $('reset').hidden = !t;
+  $('start').textContent = !t ? '開始' : running ? '一時停止' : '再開';
+  if (document.activeElement !== $('mins')) $('mins').value = mins;
+  const sel = $('timerBook'); sel.disabled = !!t;
+  sel.replaceChildren(new Option('指定しない',''), ...state.books.filter(b => !b.date || b.id === t?.bookId).map(b => new Option(b.title, b.id)));
+  sel.value = t ? t.bookId : (state.lastBook && [...sel.options].some(o => o.value === state.lastBook) ? state.lastBook : '');
+  $('logs').replaceChildren(...state.logs.slice(-10).reverse().map(l => {
+    const d = new Date(l.at);
+    return el('div','card', `${d.getMonth()+1}/${d.getDate()}　${l.minutes}分　${state.books.find(b => b.id === l.bookId)?.title || ''}`);
+  }));
+  if (!state.logs.length) $('logs').append(el('p','sub','タイマーで読むと、ここに記録されます。'));
+}
+function finish(done) {
+  const t = state.timer; if (!t) return;
+  const at = done && t.endAt ? Math.min(Date.now(), t.endAt) : Date.now();
+  const minutes = Math.round((t.total - (done ? 0 : remaining())) / 60000);
+  state.timer = null;
+  if (minutes >= 1) state.logs.push({id:uid(), at, minutes, bookId:t.bookId});
+  save(); keepAwake(false); clearInterval(tick);
+  $('timerMsg').textContent = minutes >= 1 ? `${done ? '時間になりました。' : ''}${minutes}分を記録しました。` : '1分未満のため記録しませんでした。';
+  renderTimer(); renderList();
+}
+function run() {
+  clearInterval(tick);
+  tick = setInterval(() => {
+    if (!state.timer?.endAt) return;
+    if (remaining() <= 0) { beep(); finish(true); if ($('v-edit').hidden) show('timer'); return; }
+    $('clock').textContent = fmt(remaining());
+    $('prog').style.width = (100 * (1 - remaining()/state.timer.total)) + '%';
+  }, 250);
+}
+function initAudio() { try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {} }
+$('start').onclick = () => {
+  initAudio(); $('timerMsg').textContent = '';
+  const t = state.timer;
+  if (!t) {
+    const total = state.settings.minutes * 60000;
+    state.lastBook = $('timerBook').value;
+    state.timer = {total, left:total, endAt:Date.now()+total, bookId:state.lastBook};
+  } else if (t.endAt) { t.left = remaining(); t.endAt = null; }
+  else t.endAt = Date.now() + t.left;
+  save(); keepAwake(!!state.timer.endAt); run(); renderTimer();
+};
+$('stop').onclick = () => finish(false);
+$('reset').onclick = () => { state.timer = null; save(); keepAwake(false); clearInterval(tick); $('timerMsg').textContent = '中止しました。'; renderTimer(); };
+function setMinutes(v) { const n = Math.round(Number(v)); if (n >= 1 && n <= 600) { state.settings.minutes = n; save(); if (!state.timer) $('clock').textContent = fmt(n*60000); } }
+$('mins').oninput = () => setMinutes($('mins').value);
+$('mins').onblur = renderTimer;
+$('timerBook').onchange = () => { state.lastBook = $('timerBook').value; save(); };
+$('presets').append(...[10,15,30,45,60].map(n => { const b = el('button','ghost',n+'分'); b.type='button'; b.onclick = () => { setMinutes(n); $('mins').value = n; }; return b; }));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (state.timer?.endAt) { if (remaining() <= 0) finish(true); else { keepAwake(true); run(); } }
+  if (!$('v-list').hidden) renderList();
+});
+
+/* 通知 */
+function nextStart() {
+  const [h,m] = state.settings.rtime.split(':').map(Number), d = new Date(); d.setHours(h,m,0,0);
+  if (d < new Date()) d.setDate(d.getDate()+1);
+  return d;
+}
+const stamp = d => `${ymd(d).replaceAll('-','')}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+function updateGcal() {
+  const s = nextStart(), e = new Date(s.getTime() + 15*60000);
+  $('gcal').href = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({action:'TEMPLATE', text:'読書の時間', dates:`${stamp(s)}/${stamp(e)}`, recur:'RRULE:FREQ=DAILY'});
+}
+function download(name, type, text) {
+  const a = el('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+function makeIcs() {
+  const s = nextStart(), now = new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+  return ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//dokusho//JA','BEGIN:VEVENT','UID:dokusho-daily-reminder','DTSTAMP:'+now,
+    'DTSTART:'+stamp(s),'DURATION:PT15M','RRULE:FREQ=DAILY','SUMMARY:読書の時間',
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:読書の時間','TRIGGER:PT0S','END:VALARM','END:VEVENT','END:VCALENDAR',''].join('\r\n');
+}
+$('ics').onclick = () => download('reading-reminder.ics', 'text/calendar;charset=utf-8', makeIcs());
+$('rtime').value = state.settings.rtime; $('idleDays').value = state.settings.idleDays; $('key').value = state.settings.key;
+$('rtime').onchange = () => { if ($('rtime').value) { state.settings.rtime = $('rtime').value; save(); updateGcal(); } };
+$('gcal').onclick = updateGcal;
+$('idleDays').onchange = () => { const n = Math.round(Number($('idleDays').value)); if (n >= 1 && n <= 60) { state.settings.idleDays = n; save(); } $('idleDays').value = state.settings.idleDays; };
+$('key').onchange = () => { state.settings.key = $('key').value.trim(); save(); };
+updateGcal();
+
+/* バックアップ */
+$('export').onclick = async () => {
+  const name = `dokusho-${ymd(new Date())}.json`, text = JSON.stringify({books:state.books, logs:state.logs});
+  const file = new File([text], name, {type:'application/json'});
+  if (navigator.canShare?.({files:[file]}) && matchMedia('(pointer:coarse)').matches) {
+    try { await navigator.share({files:[file]}); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  download(name, 'application/json', text);
+};
+const str = v => typeof v === 'string' ? v : '';
+function merge(old, add) { const m = new Map(old.map(x => [x.id,x])); add.forEach(x => m.set(x.id,x)); return [...m.values()]; }
+$('import').onchange = async () => {
+  const f = $('import').files[0]; if (!f) return;
+  const before = {books:state.books, logs:state.logs};
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.books) || !Array.isArray(d.logs)) throw 0;
+    const books = d.books.filter(b => b && str(b.id) && str(b.title)).map(b => ({id:b.id, title:b.title, author:str(b.author), memo:str(b.memo),
+      date:/^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : '', rating:Math.min(5, Math.max(0, Math.round(b.rating) || 0)), cover:safeCover(b.cover), created:Number(b.created) || 0}));
+    const logs = d.logs.filter(l => l && str(l.id) && Number.isFinite(l.at) && Number.isFinite(l.minutes)).map(l => ({id:l.id, at:l.at, minutes:l.minutes, bookId:str(l.bookId)}));
+    state.books = merge(state.books, books); state.logs = merge(state.logs, logs).sort((a,b) => a.at - b.at);
+    if (!save()) { Object.assign(state, before); return; }
+    $('dataMsg').textContent = `本${books.length}件、読書時間${logs.length}件を読み込みました。`;
+  } catch (e) { $('dataMsg').textContent = 'このファイルは読み込めませんでした。'; }
+  $('import').value = '';
+};
+
+if (state.timer) { if (state.timer.endAt && remaining() <= 0) finish(true); else run(); }
+document.addEventListener('pointerdown', () => { if (state.timer) initAudio(); });
+renderList(); renderTimer();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
